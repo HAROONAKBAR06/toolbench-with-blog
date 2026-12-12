@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { isAdminAuthed } from "@/lib/auth";
 import { getSupabaseAdmin, BLOG_IMAGES_BUCKET } from "@/lib/supabaseAdmin";
 
-const MAX_BYTES = 8 * 1024 * 1024; // 8 MB
+// Vercel rejects request bodies over ~4.5 MB before our code runs,
+// so keep our own limit safely under that.
+const MAX_BYTES = 4 * 1024 * 1024; // 4 MB
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 export async function POST(req) {
@@ -10,7 +12,12 @@ export async function POST(req) {
     return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   }
 
-  const form = await req.formData();
+  let form;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "Could not read the upload. The file may be too large (4 MB max)." }, { status: 400 });
+  }
   const file = form.get("file");
 
   if (!file || typeof file === "string") {
@@ -20,7 +27,7 @@ export async function POST(req) {
     return NextResponse.json({ error: "Unsupported file type. Use PNG, JPG, WEBP or GIF." }, { status: 400 });
   }
   if (file.size > MAX_BYTES) {
-    return NextResponse.json({ error: "File is too large (8 MB max)." }, { status: 400 });
+    return NextResponse.json({ error: "File is too large (4 MB max)." }, { status: 400 });
   }
 
   try {
