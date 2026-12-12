@@ -1,7 +1,6 @@
 import "./globals.css";
 import SiteChrome from "@/components/SiteChrome";
-import dynamic from "next/dynamic";
-const Analytics = dynamic(() => import("@vercel/analytics/next").then((m) => m.Analytics), { ssr: false });
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata = {
   metadataBase: new URL("https://www.toolbench.cc"),
@@ -28,6 +27,7 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <body>
         <SiteChrome>{children}</SiteChrome>
+        <Analytics />
       </body>
     </html>
   );
