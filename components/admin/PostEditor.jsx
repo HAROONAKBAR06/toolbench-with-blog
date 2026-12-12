@@ -5,6 +5,40 @@ import { useRouter } from "next/navigation";
 import { marked } from "marked";
 import { slugify } from "@/lib/slug";
 
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // Vercel rejects bodies over ~4.5 MB
+
+/** Parses a fetch response as JSON; if the server sent HTML/plain text (e.g. a 413 from Vercel), gives a readable error. */
+async function readJson(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (res.status === 413) return { error: "File is too large for the server (4 MB max)." };
+    return { error: `Server error (${res.status}). ${text.slice(0, 120)}` };
+  }
+}
+
+/** Downscales big photos in the browser so they fit under the upload limit. GIFs are sent as-is. */
+async function prepareImage(file) {
+  if (file.type === "image/gif" || file.size <= 1.5 * 1024 * 1024) {
+    if (file.size > MAX_UPLOAD_BYTES) throw new Error("GIF is too large (4 MB max).");
+    return file;
+  }
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1920 / bitmap.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  for (const quality of [0.85, 0.7, 0.55]) {
+    const blob = await new Promise((r) => canvas.toBlob(r, "image/webp", quality));
+    if (blob && blob.size <= MAX_UPLOAD_BYTES) {
+      return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".webp", { type: "image/webp" });
+    }
+  }
+  throw new Error("Image is still too large after compressing. Try a smaller image.");
+}
+
 export default function PostEditor({ mode, initialPost }) {
   const router = useRouter();
   const fileInputRef = useRef(null);
@@ -34,10 +68,11 @@ export default function PostEditor({ mode, initialPost }) {
     setError("");
     setUploading(true);
     try {
+      const ready = await prepareImage(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", ready);
       const res = await fetch("/api/admin/upload", { method: "POST", body: formData });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || "Upload failed.");
       setCoverImageUrl(data.url);
     } catch (err) {
@@ -71,7 +106,7 @@ export default function PostEditor({ mode, initialPost }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || "Failed to save.");
       router.push("/admin");
       router.refresh();
