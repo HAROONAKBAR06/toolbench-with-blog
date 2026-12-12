@@ -18,11 +18,12 @@ function formatDate(value) {
 }
 
 export default async function BlogIndexPage() {
-  let posts = [];
+    let posts = [];
   try {
     posts = await getAllPosts({ status: "published" });
-  } catch {
-    // Database not linked yet — show an empty state instead of failing the whole page.
+  } catch (err) {
+    // Log the real reason so it shows up in Vercel → Logs.
+    console.error("[blog] Could not load posts:", err?.message || err);
   }
 
   return (
