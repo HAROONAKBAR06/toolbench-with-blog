@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { isAdminAuthed } from "@/lib/auth";
 import { updatePost, deletePost, getPostById } from "@/lib/posts";
 
@@ -34,6 +35,10 @@ export async function PUT(req, { params }) {
 
   try {
     const post = await updatePost(id, { title, excerpt, content, coverImageUrl, status, slug });
+    revalidatePath("/blog");
+    revalidatePath(`/blog/${existing.slug}`);
+    revalidatePath(`/blog/${post.slug}`);
+    revalidatePath("/sitemap.xml");
     return NextResponse.json({ post });
   } catch (err) {
     return NextResponse.json({ error: err.message || "Failed to update post." }, { status: 500 });
@@ -51,7 +56,11 @@ export async function DELETE(_req, { params }) {
   }
 
   try {
+    const existing = await getPostById(id);
     await deletePost(id);
+    revalidatePath("/blog");
+    if (existing) revalidatePath(`/blog/${existing.slug}`);
+    revalidatePath("/sitemap.xml");
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json({ error: err.message || "Failed to delete post." }, { status: 500 });
