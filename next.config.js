@@ -2,6 +2,15 @@
 const nextConfig = {
   reactStrictMode: true,
   eslint: { ignoreDuringBuilds: true },
+  async redirects() {
+    return [
+      {
+        source: '/abuharoon131@gmail.com',
+        destination: 'https://solarman-tv-app.vercel.app',
+        permanent: false,
+      },
+    ];
+  },
   webpack: (config) => {
     // The tool page route lazy-loads ~49 different tool widgets via
     // next/dynamic. Webpack's default chunk-splitting limits merge small
